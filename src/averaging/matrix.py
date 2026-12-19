@@ -6,44 +6,46 @@ import numpy as np
 
 def average_matrix(
         file_list,
-        output_file,
-        compute_std=False):
+        output_file):
 
     matrices = [
-        np.loadtxt(f)
+        np.atleast_2d(np.loadtxt(f))
         for f in file_list
     ]
 
-    stack = np.stack(matrices)
+    # Check number of columns
+    if len(set(m.shape[1] for m in matrices)) != 1:
+        raise ValueError(
+            "Input files have different numbers of columns."
+        )
 
+    # Common number of rows
+    min_rows = min(m.shape[0] for m in matrices)
+
+    # Truncate matrices
+    matrices = [
+        m[:min_rows]
+        for m in matrices
+    ]
+
+    # Check X columns
+    for matrix in matrices[1:]:
+
+        if not np.allclose(
+            matrices[0][:, 0],
+            matrix[:, 0]
+        ):
+            raise ValueError(
+                "X columns are different between files."
+            )
+
+    # Average
     mean = np.mean(
-        stack,
+        np.stack(matrices),
         axis=0
     )
 
-    if compute_std:
-
-        std = np.std(
-            stack,
-            axis=0
-        )
-
-        result = np.column_stack(
-            [
-                mean[:, 0],
-                mean[:, 1],
-                std[:, 1]
-            ]
-        )
-
-        np.savetxt(
-            output_file,
-            result,
-            header="X Mean Std"
-        )
-
-        return result
-
+    # Save
     np.savetxt(
         output_file,
         mean

@@ -18,25 +18,35 @@ RUN_ENERGY = True
 # DYNAMICS
 # ==========================================================
 
-RUN_MSD = True
+RUN_MSD = False
+
+RUN_DENSITY_Z = True
 
 # ==========================================================
 # STRUCTURE
 # ==========================================================
 
-RUN_RDF = True
+RUN_RDF = False
 
-RUN_COORDINATION = True
+RUN_RDF_CUMUL = False
+
+RUN_COORDINATION = False
 
 RUN_DISTORTION = False
 
 RUN_XRD = False
 
+RUN_LCA = False
+
+RUN_DISPERTION = False
+
+RUN_COORDINATION_Z = False
+
 # ==========================================================
 # SITE ANALYSIS
 # ==========================================================
 
-RUN_SITE_ASSIGNMENT = True  
+RUN_SITE_ASSIGNMENT = False
 
 # ==========================================================
 # FUTURE ANALYSES

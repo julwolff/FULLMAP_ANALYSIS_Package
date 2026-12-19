@@ -50,6 +50,8 @@ print(f"Trajectory : {TRAJ_FILE_NAME}")
 print(f"Topology   : {TOPOLOGY_FILE}")
 print(f"Frames     : {n_frames}")
 
+
+
 # ==========================================================
 # ENERGY
 # ==========================================================
@@ -63,8 +65,6 @@ if RUN_ENERGY:
 
     extract_energy_from_log(
         logfile=LOG_FILE,
-        step_min=STEP_MIN,
-        step_max=STEP_MAX
     )
 
 # ==========================================================
@@ -88,6 +88,19 @@ if RUN_MSD:
         }
     )
 
+if RUN_DISPERTION:
+    
+    
+    print("")
+    print("==================================================")
+    print(" DISPERTION")
+    print("==================================================")
+    
+    dispertion_distances(
+            u,
+            dispertion_atom,
+            output_file="dispertion_distances.dat",
+            verbose=True)
 # ==========================================================
 # RDF
 # ==========================================================
@@ -102,9 +115,26 @@ if RUN_RDF:
     compute_rdf_segments(
         u,
         TYPE_MN,
-        TYPE_O,
+        TYPE_MN,
+        nbins = 100,
+        r_range=(0.0, 10),
         n_segments=RDF_SEGMENTS
     )
+    
+if RUN_RDF_CUMUL:
+    
+    print("")
+    print("==================================================")
+    print(" RDF CUMUL")
+    print("==================================================")
+
+    compute_rdf_cumulative(
+        u,
+        TYPE_MN,
+        TYPE_MN,
+        n_segments=RDF_SEGMENTS
+    )
+    
 
 # ==========================================================
 # COORDINATION
@@ -120,7 +150,7 @@ if RUN_COORDINATION:
     compute_coordination(
         u,
         center_selection=TYPE_MN,
-        neighbor_selection=TYPE_O,
+        neighbor_selection=TYPE_MN,
         cutoff=CUTOFF_MNO
     )
 
@@ -147,15 +177,21 @@ if RUN_DISTORTION:
 # ==========================================================
 
 if RUN_SITE_ASSIGNMENT:
+    
+    
+
 
     print("")
     print("==================================================")
     print(" SITE ASSIGNMENT")
     print("==================================================")
+    
 
+
+    
     assign_sites_trajectory(
         u,
-        sites_file=SITE_FILE
+        sites_file="sites.dat"
     )
 
 
@@ -171,36 +207,97 @@ if RUN_XRD:
     print("==================================================")
 
     compute_xrd_series(
+            u,
+            wavelength="CuKa",
+            twotheta_min=10,
+            twotheta_max=90,
+            n_xrd=6,
+            xrd_window_fraction=0.01)
+    
+
+
+
+
+
+# =============================================================================
+# LOCAL COMPOSITION ANALYSIS
+# =============================================================================
+
+if RUN_LCA:
+
+    print("")
+    print("==================================================")
+    print(" LCA")
+    print("==================================================")
+
+
+    local_composition_analysis(
         u,
-        wavelength=WAVELENGTH,
-        twotheta_min=TWOTHETA_MIN,
-        twotheta_max=TWOTHETA_MAX,
-        dump_every=DUMP_EVERY,
-        xrd_every=XRD_EVERY,
-        xrd_window=XRD_WINDOW
+        box_size,
+        5000,
+        TYPE_TO_ELEMENT,
+        "LCA.dat",
+        seed=None,
+        debug=False,
+        debug_every=100,
+        frame = "last"
     )
+    
+
+# =============================================================================
+# DENSITY ACCORDING TO AXE Z
+# =============================================================================
+    
+if RUN_DENSITY_Z:
+    
+    print("")
+    print("==================================================")
+    print(" RUN DENSITY along z (axis)")
+    print("==================================================")
+    
+    
+    # PLOT O
 
 
-
-
-
-# # ==========================================================
-# # RESIDENCE TIMES (NOT FUNCTIONNAL)
-# # ==========================================================
-
-# if RUN_RESIDENCE:
-
-#     print("")
-#     print("==================================================")
-#     print(" RESIDENCE TIMES")
-#     print("==================================================")
-
-#     compute_residence_times(
-#         assignment_file="site_assignment.dat",
-#         timestep_ps=TIMESTEP
-#     )
-
-
+    compute_density_z_segments(
+    u,
+    selection="type 1",
+    n_segments=4,
+    nbins=800,
+    output_file="density_Li_evolution.dat"
+)
+    
+    compute_density_z_segments(
+    u,
+    selection="type 2",
+    n_segments=4,
+    nbins=800,
+    output_file="density_Mn_evolution.dat"
+)
+    
+    compute_density_z_segments(
+    u,
+    selection="type 3",
+    n_segments=4,
+    nbins=800,
+    output_file="density_O_evolution.dat"
+)
+    
+if RUN_COORDINATION_Z:
+    
+    print("")
+    print("==================================================")
+    print(" RUN Coordinations along z (axis)")
+    print("==================================================")
+    
+    
+    compute_coordination_z(
+            u,
+            center_selection="type 2",
+            neighbor_selection="type 3",
+            cutoff=2.5,
+            n_groups=5)
+    
 
 # ==========================================================
 # FUTURE ANALYSES (NOT FUNCTIONNAL)

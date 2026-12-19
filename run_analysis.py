@@ -1,44 +1,240 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""
+Created on Tue Dec  8 13:51:46 2026
+
+@author: jwjules
+"""
 
 import os
 import subprocess
 import shutil
+import sys
 
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from config.analysis_config import *
+
+
+# ==========================================================
+# HPC CONFIGURATION
+# ==========================================================
+
+# Maximum number of structures processed simultaneously.
+# Adapt to your HPC allocation.
+MAX_WORKERS = 5
+
 
 # ==========================================================
 # PATHS
 # ==========================================================
 
-ROOT_DIR = os.getcwd()
+ROOT_DIR = os.path.abspath(os.getcwd())
 
-SRC_DIR = os.path.join(
-    ROOT_DIR,
-    "src"
-)
+SRC_DIR = os.path.join(ROOT_DIR, "src")
 
-ANALYSIS_SCRIPT = os.path.join(
-    SRC_DIR,
-    "analysis.py"
-)
+ANALYSIS_SCRIPT = os.path.join(SRC_DIR, "analysis.py")
 
-AVERAGE_SCRIPT = os.path.join(
-    SRC_DIR,
-    "average_analysis.py"
-)
+AVERAGE_SCRIPT = os.path.join(SRC_DIR, "average_analysis.py")
+
+PLOT_SCRIPT = os.path.join(SRC_DIR, "plot.py")
+
+DATA_TO_CIF_SCRIPT = os.path.join(ROOT_DIR, "data_to_cif.py")
+
+CREATE_SITES_SCRIPT = os.path.join(ROOT_DIR, "create_sites.py")
+
 
 os.environ["PYTHONPATH"] = (
-    ROOT_DIR
-    + ":"
-    + os.environ.get("PYTHONPATH", "")
+    ROOT_DIR + ":" + os.environ.get("PYTHONPATH", "")
 )
 
-PLOT_SCRIPT = os.path.join(
-    SRC_DIR,
-    "plot.py"
-)
+
+# ==========================================================
+# PREPROCESSING
+# ==========================================================
+
+def preprocess_structure(structure_path, log):
+
+    # 1. Convert LAMMPS data to CIF
+
+    subprocess.run(
+        [
+            sys.executable,
+            DATA_TO_CIF_SCRIPT
+        ],
+        cwd=structure_path,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        check=True
+    )
+
+    # 2. Create sites
+
+    subprocess.run(
+        [
+            sys.executable,
+            CREATE_SITES_SCRIPT,
+            "structure.cif"
+        ],
+        cwd=structure_path,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        check=True
+    )
+
+
+# ==========================================================
+# STRUCTURE ANALYSIS
+# ==========================================================
+
+def analyse_structure(struct, work_dir):
+
+    structure_path = os.path.abspath(
+        os.path.join(work_dir, struct)
+    )
+
+    log_dir = os.path.join(
+        structure_path,
+        "logs"
+    )
+
+    os.makedirs(
+        log_dir,
+        exist_ok=True
+    )
+
+    log_file = os.path.join(
+        log_dir,
+        "analysis.log"
+    )
+
+    try:
+
+        with open(log_file, "w", encoding="utf-8") as log:
+
+            print(
+                f"[PREPROCESS] {struct}",
+                flush=True
+            )
+
+            # ----------------------------------------------
+            # STEP 1: PREPROCESSING
+            # ----------------------------------------------
+
+            preprocess_structure(
+                structure_path,
+                log
+            )
+
+            # ----------------------------------------------
+            # STEP 2: ANALYSIS
+            # ----------------------------------------------
+
+            print(
+                f"[ANALYSIS] {struct}",
+                flush=True
+            )
+
+            subprocess.run(
+                [
+                    sys.executable,
+                    ANALYSIS_SCRIPT
+                ],
+                cwd=structure_path,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=True
+            )
+
+        return struct, True, None
+
+    except Exception as error:
+
+        return struct, False, str(error)
+
+
+# ==========================================================
+# PARALLEL ANALYSIS
+# ==========================================================
+
+def parallel_analysis(structures, temp_dir):
+
+    print("")
+    print("=" * 60)
+    print("PARALLEL STRUCTURE ANALYSIS")
+    print("=" * 60)
+
+    print(
+        f"Structures: {len(structures)}",
+        flush=True
+    )
+
+    print(
+        f"Workers: {MAX_WORKERS}",
+        flush=True
+    )
+
+    failed_structures = []
+
+    with ProcessPoolExecutor(
+        max_workers=MAX_WORKERS
+    ) as executor:
+
+        futures = {
+
+            executor.submit(
+                analyse_structure,
+                struct,
+                temp_dir
+            ): struct
+
+            for struct in structures
+        }
+
+        for future in as_completed(futures):
+
+            struct = futures[future]
+
+            try:
+
+                result_struct, success, error = future.result()
+
+                if success:
+
+                    print(
+                        f"[DONE] {result_struct}",
+                        flush=True
+                    )
+
+                else:
+
+                    failed_structures.append(result_struct)
+
+                    print(
+                        f"[ERROR] {result_struct}: {error}",
+                        flush=True
+                    )
+
+            except Exception as error:
+
+                failed_structures.append(struct)
+
+                print(
+                    f"[ERROR] {struct}: {error}",
+                    flush=True
+                )
+
+    if failed_structures:
+
+        raise RuntimeError(
+            "Analysis failed for: "
+            + ", ".join(failed_structures)
+            + ". Averaging cancelled."
+        )
+
+    print("")
+    print("All structure analyses completed successfully.")
+
 
 # ==========================================================
 # START
@@ -47,6 +243,7 @@ PLOT_SCRIPT = os.path.join(
 print("=" * 60)
 print("START ANALYSIS PIPELINE")
 print("=" * 60)
+
 
 # ==========================================================
 # LOOP OVER SYSTEMS
@@ -57,18 +254,21 @@ for system in SUB_WORK_DIR:
     system_path = os.path.join(
         ROOT_DIR,
         WORK_DIR,
-        system
+        str(system)
     )
 
-    temp_dir = os.path.join(
-        system_path,
-        TRAJ_DIR
+    temp_dir = os.path.abspath(
+        os.path.join(
+            system_path,
+            TRAJ_DIR
+        )
     )
 
     if not os.path.isdir(temp_dir):
 
         print(
-            f"[WARNING] Trajectory directory not found"
+            f"[WARNING] Trajectory directory not found: {temp_dir}",
+            flush=True
         )
 
         continue
@@ -76,46 +276,35 @@ for system in SUB_WORK_DIR:
     print("")
     print(f"[SYSTEM] {system}")
 
-    os.chdir(temp_dir)
-
-    # os.makedirs(
-    #     DESTINATION_DIR,
-    #     exist_ok=True
-    # )
 
     # ======================================================
-    # ANALYSIS
+    # STEP 1: PARALLEL ANALYSIS
     # ======================================================
 
-    print("")
-    print("[STEP 1] ANALYSIS")
-
-    for struct in sorted(
-            os.listdir(".")):
-
+    structures = sorted(
+        struct
+        for struct in os.listdir(temp_dir)
         if (
-            not struct.startswith(
-                "Structure_"
+            struct.startswith("Structure_")
+            and os.path.isdir(
+                os.path.join(temp_dir, struct)
             )
-            or
-            not os.path.isdir(struct)
-        ):
-            continue
-
-        print(
-            f"  [STRUCTURE] {struct}"
         )
+    )
 
-        subprocess.run(
-            [
-                "python3",
-                ANALYSIS_SCRIPT
-            ],
-            cwd=os.path.abspath(struct)
-        )
+    print(
+        f"\nFound {len(structures)} structures.",
+        flush=True
+    )
+
+    parallel_analysis(
+        structures,
+        temp_dir
+    )
+
 
     # ======================================================
-    # AVERAGING
+    # STEP 2: AVERAGING
     # ======================================================
 
     print("")
@@ -123,22 +312,26 @@ for system in SUB_WORK_DIR:
 
     subprocess.run(
         [
-            "python3",
+            sys.executable,
             AVERAGE_SCRIPT
         ],
-        cwd=temp_dir
+        cwd=temp_dir,
+        check=True
     )
 
+
     # ======================================================
-    # MOVE RESULTS
+    # STEP 3: MOVE RESULTS
     # ======================================================
 
     print("")
     print("[STEP 3] MOVE RESULTS")
 
-    destination = os.path.join(
-        "..",
-        DESTINATION_DIR
+    destination = os.path.abspath(
+        os.path.join(
+            temp_dir,
+            DESTINATION_DIR
+        )
     )
 
     os.makedirs(
@@ -146,51 +339,44 @@ for system in SUB_WORK_DIR:
         exist_ok=True
     )
 
-    for file in os.listdir("."):
+    for file in os.listdir(temp_dir):
 
         if (
             file.startswith("avg_")
-            and
-            (
+            and (
                 file.endswith(".dat")
-                or
-                file.endswith(".png")
+                or file.endswith(".png")
             )
         ):
 
             shutil.move(
-                file,
-                os.path.join(
-                    destination,
-                    file
-                )
+                os.path.join(temp_dir, file),
+                os.path.join(destination, file)
             )
 
-        
+
     # ======================================================
-    # STEP 4 : PLOTS
+    # STEP 4: GENERATE PLOTS
     # ======================================================
-    
+
     print("")
     print("[STEP 4] GENERATING PLOTS")
-    
 
-    
-    
     subprocess.run(
         [
-            "python3",
+            sys.executable,
             PLOT_SCRIPT
         ],
-        cwd=destination
+        cwd=destination,
+        check=True
     )
 
-    
-    os.chdir(temp_dir)
-    
-    # ==========================================================
-    # END
-    # ==========================================================
+
+# ==========================================================
+# END
+# ==========================================================
+
+os.chdir(ROOT_DIR)
 
 print("")
 print("=" * 60)

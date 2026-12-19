@@ -4,10 +4,10 @@
 import numpy as np
 
 
+
+
 def extract_energy_from_log(
         logfile="log.lammps",
-        step_min=10000,
-        step_max=2010000,
         output_file="energy.dat"):
 
     print("")
@@ -16,6 +16,7 @@ def extract_energy_from_log(
     print("========================================")
 
     steps = []
+    ke = []
     pe = []
     te = []
 
@@ -31,26 +32,30 @@ def extract_energy_from_log(
             if not words:
                 continue
 
+            # Detect energy table header
             if "Step" in words:
 
                 if (
                     "PotEng" in words
-                    and
-                    (
+                    and "KinEng" in words
+                    and (
                         "TotEng" in words
-                        or
-                        "Etot" in words
+                        or "Etot" in words
                     )
                 ):
 
                     columns = words
                     reading = True
 
+                else:
+                    reading = False
+
                 continue
 
             if not reading:
                 continue
 
+            # End of energy table
             if words[0] == "Loop":
 
                 reading = False
@@ -59,52 +64,41 @@ def extract_energy_from_log(
             try:
 
                 step = int(
-                    float(
-                        words[
-                            columns.index("Step")
-                        ]
-                    )
+                    float(words[columns.index("Step")])
                 )
 
-                if (
-                    step < step_min
-                    or
-                    step > step_max
-                ):
-                    continue
+                KE = float(
+                    words[columns.index("KinEng")]
+                )
 
                 PE = float(
-                    words[
-                        columns.index("PotEng")
-                    ]
+                    words[columns.index("PotEng")]
                 )
 
                 if "TotEng" in columns:
 
                     TE = float(
-                        words[
-                            columns.index("TotEng")
-                        ]
+                        words[columns.index("TotEng")]
                     )
 
                 else:
 
                     TE = float(
-                        words[
-                            columns.index("Etot")
-                        ]
+                        words[columns.index("Etot")]
                     )
 
                 steps.append(step)
+                ke.append(KE)
                 pe.append(PE)
                 te.append(TE)
 
-            except Exception:
-                pass
+            except (ValueError, IndexError):
+                continue
 
     data = np.column_stack(
         (
             steps,
+            ke,
             pe,
             te
         )
@@ -113,7 +107,7 @@ def extract_energy_from_log(
     np.savetxt(
         output_file,
         data,
-        header="Step PE TE"
+        header="Step KE PE TE"
     )
 
     print(
@@ -123,6 +117,7 @@ def extract_energy_from_log(
 
     return (
         np.array(steps),
+        np.array(ke),
         np.array(pe),
         np.array(te)
     )
