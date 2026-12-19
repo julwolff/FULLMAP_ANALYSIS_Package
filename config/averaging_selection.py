@@ -10,17 +10,19 @@ False -> skip analysis
 
 AVERAGING = {
 
-    "msd_Li": False,
-    "msd_Mn": False,
-    "msd_O": False,
+    "msd_Li": True,
+    "msd_Mn": True,
+    "msd_O": True,
 
     "rdf_evolution": False,
     
     "coord_Mn": False,
 
     "distortion": False,
+    
+    "dispertion": False,
 
-    "energy": False,
+    "energy": True,
 
     "diffusion": False,
 
@@ -32,5 +34,13 @@ AVERAGING = {
 
     "xrd": False,
     
-    "count_sites_change" : True
+    "count_sites_change" : False,
+    
+    "LCA": False,
+    
+    "coord_distrib":False,
+    
+    "coord_matrix":True,
+    
+    "density" : True
 }

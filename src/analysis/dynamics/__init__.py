@@ -10,3 +10,5 @@ Dynamics analyses:
 from .msd import *
 from .jumps import *
 from .residence import *
+from .dispertion import *
+from .density_z import *

@@ -20,7 +20,7 @@ def compute_rdf_segments(
         u,
         sel1,
         sel2,
-        n_segments=10,
+        n_segments=1,
         nbins=200,
         r_range=(0.0, 8.0),
         output_file="rdf_evolution.dat"):
@@ -69,6 +69,7 @@ def compute_rdf_segments(
 
     group1 = u.select_atoms(sel1)
     group2 = u.select_atoms(sel2)
+    
 
     print(
         f"Selection 1 : {sel1} "
@@ -117,8 +118,8 @@ def compute_rdf_segments(
         )
 
         rdf.run(
-            start=start,
-            stop=stop
+            start=0,
+            stop=1
         )
 
         if r is None:
@@ -178,6 +179,7 @@ def compute_rdf(
     print("========================================")
     print(" RDF ANALYSIS")
     print("========================================")
+    
 
     group1 = u.select_atoms(sel1)
     group2 = u.select_atoms(sel2)

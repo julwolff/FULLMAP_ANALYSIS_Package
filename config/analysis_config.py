@@ -1,26 +1,33 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+
+
 # ==========================================================
 # PATHS
 # ==========================================================
 
 
-WORK_DIR = "LiMn2O4"
-SUB_WORK_DIR =["27Li"]
-TRAJ_DIR = "PROD"
+WORK_DIR = "./Synth"
+SUB_WORK_DIR =["1-100-Term-1", "1-100-Term-2","2-010","3-001-Term-1","3-001-Term-2"]
+TRAJ_DIR = "./PROD"
 
-DESTINATION_DIR = "ANALYSIS_HEAT"
+DESTINATION_DIR = "TRAJ"
 
-TRAJ_FILE_NAME = "heat_dump.lammpstrj"
+TRAJ_FILE_NAME = "traj.lammpstrj"
 
 TOPOLOGY_FILE = "in.data"
 
 LOG_FILE = "log.lammps"
 REFERENCE_CIF = "structure.cif"
-SITE_FILE = "/home/jwjules/Desktop/FULLMAP/FULLMAP_ANALYSIS/FULLMAP_ANALYSIS_Package/sites.dat"
 
 
+
+# =============================================================================
+# PARRALELISATION
+# =============================================================================
+
+MAX_PARALLEL_STRUCTURES = 5
 
 # ==========================================================
 # SPECIES
@@ -29,6 +36,12 @@ SITE_FILE = "/home/jwjules/Desktop/FULLMAP/FULLMAP_ANALYSIS/FULLMAP_ANALYSIS_Pac
 TYPE_LI = "type 1"
 TYPE_MN = "type 2"
 TYPE_O  = "type 3"
+
+TYPE_TO_ELEMENT = {
+    "type 1": "Li",
+    "type 2": "Mn",
+    "type 3": "O",
+}
 
 # ==========================================================
 # TIME
@@ -53,7 +66,7 @@ RDF_SEGMENTS = 5
 # COORDINATION
 # ==========================================================
 
-CUTOFF_MNO = 2.5
+CUTOFF_MNO = 4
 
 # ==========================================================
 # XRD
@@ -64,11 +77,10 @@ WAVELENGTH = "CuKa"
 TWOTHETA_MIN = 10
 TWOTHETA_MAX = 90
 
-DUMP_EVERY = 1000
 
-XRD_POINTS = 4000
-XRD_EVERY = 2000000
-XRD_WINDOW = 20000
+dump_fraction = 0.02
+n_xrd = 6
+xrd_window_fraction=0.02
 
 # ==========================================================
 # SITE ANALYSIS
@@ -81,3 +93,12 @@ SITE_RADIUS = 1.5  # Å
 # =============================================================================
 
 matrix_atom_type = ["Li","Mn"]
+
+
+box_size = 5
+
+# =============================================================================
+# DISPERTION
+# =============================================================================
+
+dispertion_atom = "type 2"

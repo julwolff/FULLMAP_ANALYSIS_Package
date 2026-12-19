@@ -21,7 +21,11 @@ from src.averaging.residence import average_residence_time
 from src.averaging.xrd import average_xrd
 from src.averaging.count_sites_changes import count_site_type_changes
 from src.averaging.matrix_jumps import site_transition_matrix
-
+from src.averaging.LCA import accumulate_local_structures
+from src.averaging.dispertion import average_dispertion
+from src.averaging.coord_distrib import average_coord_distribution
+from src.averaging.density_z import average_density
+from src.averaging.matrix_coord import average_matrix_coord
 
 # ==========================================================
 # HELPERS
@@ -58,6 +62,8 @@ matrix_files = [
     "rdf_evolution",
 
     "coord_Mn",
+    
+    "Mn_coordination_distribution",
 
     "distortion",
 
@@ -219,9 +225,16 @@ if AVERAGING.get(
         "[AVERAGE] XRD"
     )
 
-    reference = glob.glob(
+    try: 
+        reference = glob.glob(
         "Structure_1/xrd_*.dat"
     )
+        
+    except :
+        reference = glob.glob(
+        "Structure_6/xrd_*.dat"
+    )
+        
 
     for file in reference:
 
@@ -242,6 +255,148 @@ if AVERAGING.get(
             files,
             f"avg_{basename}"
         )
+        
+# ----------------------------------------------------------
+# LCA
+# ----------------------------------------------------------
+
+if AVERAGING.get(
+        "LCA",
+        False):
+
+    print(
+        "[AVERAGE] LCA"
+    )
+
+    files = get_files(
+        "LCA"
+    )
+
+    if len(files):
+
+        print(
+            "[COMPUTE] sites jumps"
+        )
+
+        accumulate_local_structures(
+            files,
+            "avg_LCA.dat"
+        )
+
+# =============================================================================
+# DISPERTION
+# =============================================================================
+
+if AVERAGING.get(
+        "dispertion",
+        False):
+
+    print(
+        "[AVERAGE] Dispertion"
+    )
+
+    files = get_files(
+        "dispertion_distances"
+    )
+
+    if len(files):
+
+        print(
+            "[COMPUTE] dispertion"
+        )
+
+        average_dispertion(
+            files,
+            "avg_dispertion.dat"
+        )
+        
+    
+# =============================================================================
+# COORD_DISTRIB
+# =============================================================================
+
+if AVERAGING.get(
+        "coord_distrib",
+        False):
+
+    print(
+        "[AVERAGE] Coordination distribution"
+    )
+
+    files = get_files(
+        "Mn_coordination_distribution"
+    )
+
+    if len(files):
+
+        print(
+            "[COMPUTE] dispertion"
+        )
+
+    average_coord_distribution(files, output_file="avg_coord_distrib.dat")
+    
+    
+if AVERAGING.get(
+        "coord_matrix",
+        False):
+
+    print(
+        "[AVERAGE] Coordination distribution along z axe"
+    )
+
+    files = get_files(
+        "coord_Mn_z"
+    )
+
+    if len(files):
+
+        print(
+            "[COMPUTE] Coordinations according to z"
+        )
+
+    
+    average_matrix_coord(files, output_file="avg_coord_z.dat")
+    
+    
+if AVERAGING.get(
+        "density",
+        False):    
+    
+    print(
+        "[AVERAGE] Mn distribution along z axe"
+    )
+
+    files = get_files(
+        "density_Mn_evolution"
+    )
+
+
+    
+    average_density(files, output_file="avg_density_Mn.dat")
+    
+    print(
+        "[AVERAGE] O distribution along z axe"
+    )
+
+    files = get_files(
+        "density_O_evolution"
+    )
+
+
+    
+    average_density(files, output_file="avg_density_O.dat")
+    
+    print(
+        "[AVERAGE] Li distribution along z axe"
+    )
+
+    files = get_files(
+        "density_Li_evolution"
+    )
+
+
+    
+    average_density(files, output_file="avg_density_Li.dat")
 
 # ==========================================================
 # DONE
