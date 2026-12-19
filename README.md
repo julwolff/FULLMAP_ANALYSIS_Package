@@ -1,41 +1,84 @@
-**A modular workflow tool for preparing, running, and analysing molecular-dynamics simulations of Battery Materials .**
+# FULLMAP Analysis Package
 
-## Purpose
+A Python workflow for analysing molecular-dynamics simulations of battery materials, currently focused on Li–Mn–O systems such as Li₂MnO₃.
 
-FullMapFlow aims to bring the main steps of a Li molecular-dynamics (MD) study into one reproducible workflow. It is intended to reduce repetitive manual work, standardise simulation campaigns, and make it easier to compare systems with different lithium-vacancy concentrations.
+The package processes LAMMPS trajectories and thermodynamic logs, performs per-structure analyses, averages selected results across structures, and generates plots.
 
-The project targets workflows that use **pymatgen** for structure handling and a **Slurm-based HPC cluster** for simulations.
+## Workflow at a glance
 
-## Development idea
+The main entry point is `run_analysis.py`. For each system configured in `config/analysis_config.py`, it:
 
-The software is designed around small, reusable operations that can be run independently or combined into larger workflows:
+1. Finds the `Structure_*` directories under the configured trajectory directory.
+2. Converts each structure's LAMMPS data file to CIF and generates reference sites.
+3. Runs the selected analyses independently for each structure, in parallel.
+4. Stops before averaging if any structure analysis fails.
+5. Averages enabled results across structures.
+6. Moves averaged data files into the results directory and generates plots.
 
-1. **Structure preparation** — retrieve a structure, build a supercell, and generate lithium vacancies.
-2. **Simulation preparation** — prepare input files and organise calculation directories.
-3. **HPC execution** — transfer files, submit minimisation and production jobs, and manage Slurm dependencies.
-4. **Result retrieval** — bring simulation outputs back for analysis.
-5. **Analysis** — run existing analysis tools and compare results across simulation conditions.
+The HPC entry point is `run_analysis_hpc.py`; it currently follows the same pipeline and uses the same configuration. Adjust its worker count to match the resources allocated to the job.
 
-The intended interface is a command-line application. Individual commands should remain useful on their own, while higher-level commands combine them into complete workflows or multi-condition simulation campaigns. Workflow state tracking and restart support are planned to help recover from failed or interrupted steps without repeating completed work.
+See [docs/WORKFLOW.md](docs/WORKFLOW.md) for directory layout, configuration, inputs, outputs, and analysis details.
 
-## Current state
+## Requirements
 
-The project is at the **design and integration-planning stage**. Several operations in the existing research workflow are already automated, including lithium-vacancy generation, energy minimisation, production MD, and analysis. The main development task is to connect these tools and automate the remaining manual steps, particularly structure acquisition and supercell generation, HPC file transfer, job orchestration, and result retrieval.
+The workflow uses Python and scientific packages including:
 
-The final command names, configuration format, supported analyses, and exact input/output filenames still need to be confirmed against the existing scripts. Features described as planned should not be considered implemented until integrated and tested.
+- NumPy
+- MDAnalysis
+- pymatgen
+- Matplotlib
 
-## Design principles
+Install the required packages in the Python environment used to run the workflow. The repository does not yet provide a pinned environment or packaging metadata, so dependencies and versions should be managed by the user.
 
-- **Modular:** each operation can be run independently.
-- **Composable:** simple commands can be combined into larger workflows.
-- **Reproducible:** record simulation parameters, inputs, and outputs.
-- **HPC-aware:** support Slurm job dependencies and remote execution.
-- **Incremental:** reuse existing scripts where possible instead of rewriting working tools.
+## Configure a run
 
-## Planned direction
+Edit:
 
-Development will proceed by wrapping and testing existing scripts, implementing the missing automation steps, exposing operations through a consistent CLI, and then adding end-to-end workflows with status tracking and recovery.
+- `config/analysis_config.py` — input paths, system names, trajectory/topology/log filenames, atom-type mapping, timestep, and analysis parameters.
+- `config/analysis_selection.py` — enable or disable analyses for each structure.
+- `config/averaging_selection.py` — enable or disable averaging operations across structures.
 
----
+The default paths and system names in the configuration are examples for the current project layout. Check them against your own simulation directories before running.
 
-*FullMapFlow is a working project name. The scope and feature status should be updated as implementation progresses.*
+## Run
+
+From the repository root:
+
+```bash
+python run_analysis.py
+```
+
+On an HPC allocation, run the HPC entry point using the site's normal job-submission procedure:
+
+```bash
+python run_analysis_hpc.py
+```
+
+Both scripts expect to be launched from the repository root because paths are resolved relative to the current working directory.
+
+## Repository layout
+
+```text
+config/
+  analysis_config.py       # Paths and numerical parameters
+  analysis_selection.py    # Per-structure analysis switches
+  averaging_selection.py   # Averaging switches
+src/
+  analysis.py              # Per-structure analysis driver
+  average_analysis.py      # Cross-structure averaging driver
+  plot.py                  # Plot generation
+  analysis/                # Analysis implementations
+  averaging/               # Averaging implementations
+run_analysis.py            # Main pipeline
+run_analysis_hpc.py        # HPC pipeline entry point
+data_to_cif.py             # LAMMPS data -> CIF preprocessing
+create_sites.py            # Reference-site generation
+analysis.md                # Analysis catalogue
+docs/WORKFLOW.md           # Operational documentation
+```
+
+## Current scope and limitations
+
+The package is a research workflow under active development. Analysis switches and averaging switches are separate: enabling an analysis does not automatically enable its averaging step. Some analyses are experimental or require validation on representative trajectories. The switches named `RUN_VOLUME`, `RUN_COLLECTIVE_DIFFUSION`, and `RUN_DIFFUSION_NETWORK` are placeholders and are not implemented.
+
+Generated Python cache files (`__pycache__` and `.pyc`) are not required to run the package and should not be treated as source files.
