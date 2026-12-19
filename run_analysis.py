@@ -182,7 +182,11 @@ def parallel_analysis(structures: list[str], trajectory_dir: Path) -> None:
     if not structures:
         raise RuntimeError(f"No Structure_* folders found in {trajectory_dir}")
 
-    worker_count = max(1, int(MAX_PARALLEL_STRUCTURES))
+    if not isinstance(MAX_PARALLEL_STRUCTURES, int) or MAX_PARALLEL_STRUCTURES < 1:
+        raise ValueError(
+            "MAX_PARALLEL_STRUCTURES must be a positive integer."
+        )
+    worker_count = MAX_PARALLEL_STRUCTURES
     print("\n" + "=" * 60)
     print("PARALLEL STRUCTURE ANALYSIS")
     print("=" * 60)
