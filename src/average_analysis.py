@@ -1,18 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Created on Wed Jul 15 17:14:48 2026
+"""Average per-structure analysis outputs for the selected Structure_* folders."""
 
-@author: jwjules
-"""
-
-
-import glob
-import os
+from pathlib import Path
+import re
 
 from config.averaging_selection import AVERAGING
-from config.analysis_config import matrix_atom_type
-
+from config.analysis_config import AVERAGE_STRUC, matrix_atom_type
 
 from src.averaging.matrix import average_matrix
 from src.averaging.diffusion import average_diffusion
@@ -27,383 +21,257 @@ from src.averaging.coord_distrib import average_coord_distribution
 from src.averaging.density_z import average_density
 from src.averaging.matrix_coord import average_matrix_coord
 
-# ==========================================================
-# HELPERS
-# ==========================================================
 
-def get_files(name):
-
-    return sorted(
-        glob.glob(
-            f"Structure_*/{name}.dat"
-        )
-    )
+STRUCTURE_PATTERN = re.compile(r"^Structure_(\d+)$")
 
 
-# ==========================================================
-# MAIN
-# ==========================================================
+def get_structure_dirs() -> list[Path]:
+    """Return the structure folders included in the configured averaging range."""
+    available = {}
+    for path in Path.cwd().iterdir():
+        match = STRUCTURE_PATTERN.match(path.name)
+        if path.is_dir() and match:
+            available[int(match.group(1))] = path
 
-print("")
-print("==================================================")
-print(" AVERAGING ANALYSIS")
-print("==================================================")
-
-# ----------------------------------------------------------
-# MATRIX FILES
-# ----------------------------------------------------------
-
-matrix_files = [
-
-    "msd_Li",
-    "msd_Mn",
-    "msd_O",
-
-    "rdf_evolution",
-
-    "coord_Mn",
-    
-    "Mn_coordination_distribution",
-
-    "distortion",
-
-    "energy"
-]
-
-for name in matrix_files:
-
-    if not AVERAGING.get(name, False):
-        continue
-
-    files = get_files(name)
-
-    if len(files) == 0:
-
-        print(
-            f"[SKIP] {name}"
-        )
-
-        continue
-
-    print(
-        f"[AVERAGE] {name}"
-    )
-
-    average_matrix(
-        files,
-        f"avg_{name}.dat"
-    )
-
-# ----------------------------------------------------------
-# DIFFUSION
-# ----------------------------------------------------------
-
-if AVERAGING.get(
-        "diffusion",
-        False):
-
-    files = get_files(
-        "diffusion"
-    )
-
-    if len(files):
-
-        print(
-            "[AVERAGE] diffusion"
-        )
-
-        average_diffusion(
-            files,
-            "avg_diffusion.dat"
-        )
-
-# ----------------------------------------------------------
-# OCCUPANCY
-# ----------------------------------------------------------
-
-if AVERAGING.get(
-        "site_occupancy",
-        False):
-    
-    print("debug")
-
-    files = get_files(
-        "site_assignment"
-    )
-
-    if len(files):
-
-        print(
-            "[AVERAGE] site_occupancy"
-        )
-
-        average_site_occupancy(
-            files,
-            "avg_site_occupancy.dat"
-        )
-
-# ----------------------------------------------------------
-# RESIDENCE TIMES
-# ----------------------------------------------------------
-
-if AVERAGING.get(
-        "residence_time",
-        False):
-
-    files = get_files(
-        "residence_time"
-    )
-
-    if len(files):
-
-        print(
-            "[AVERAGE] residence_time"
-        )
-
-        average_residence_time(
-            files,
-            "avg_residence_time.dat"
-        )
-
-# ----------------------------------------------------------
-# SITES CHANGE
-# ----------------------------------------------------------
-
-if AVERAGING.get(
-        "count_sites_change",
-        False):
-
-    files = get_files(
-        "site_assignment"
-    )
-
-    if len(files):
-
-        print(
-            "[COMPUTE] sites jumps"
-        )
-
-        count_site_type_changes(
-            files,
-            "avg_sites_jumps.dat"
-        )
-
-
-# ----------------------------------------------------------
-# SITES MATRIX
-# ----------------------------------------------------------
-
-if AVERAGING.get(
-        "matrix_jumps",
-        False):
-
-    files = get_files(
-        "site_assignment"
-    )
-
-    if len(files):
-
-        print(
-            "[COMPUTE] sites matrix"
-        )
-
-        site_transition_matrix(
-            files,
-            "avg_sites_matrix.dat",
-            matrix_atom_type
-        )
-
-# ----------------------------------------------------------
-# XRD
-# ----------------------------------------------------------
-
-if AVERAGING.get(
-        "xrd",
-        False):
-
-    print(
-        "[AVERAGE] XRD"
-    )
-
-    try: 
-        reference = glob.glob(
-        "Structure_1/xrd_*.dat"
-    )
-        
-    except :
-        reference = glob.glob(
-        "Structure_6/xrd_*.dat"
-    )
-        
-
-    for file in reference:
-
-        basename = os.path.basename(
-            file
-        )
-
-        files = sorted(
-            glob.glob(
-                f"Structure_*/{basename}"
+    if AVERAGE_STRUC is None:
+        selected = [available[number] for number in sorted(available)]
+    else:
+        if (
+            not isinstance(AVERAGE_STRUC, (tuple, list))
+            or len(AVERAGE_STRUC) != 2
+        ):
+            raise ValueError(
+                "AVERAGE_STRUC must be None or an inclusive pair such as (1, 5)."
             )
+
+        first, last = AVERAGE_STRUC
+        if (
+            not isinstance(first, int)
+            or not isinstance(last, int)
+            or first < 1
+            or last < first
+        ):
+            raise ValueError(
+                f"Invalid AVERAGE_STRUC={AVERAGE_STRUC}; "
+                "expected positive inclusive integer bounds."
+            )
+
+        missing = [
+            number for number in range(first, last + 1)
+            if number not in available
+        ]
+        if missing:
+            names = ", ".join(f"Structure_{number}" for number in missing)
+            raise FileNotFoundError(
+                f"Cannot average the requested range: missing {names}."
+            )
+
+        selected = [available[number] for number in range(first, last + 1)]
+
+    if not selected:
+        raise RuntimeError(
+            f"No Structure_* folders selected for averaging in {Path.cwd()}."
         )
 
-        if len(files) == 0:
-            continue
+    return selected
 
-        average_xrd(
-            files,
-            f"avg_{basename}"
-        )
-        
-# ----------------------------------------------------------
-# LCA
-# ----------------------------------------------------------
 
-if AVERAGING.get(
-        "LCA",
-        False):
+def get_files(name: str, structure_dirs: list[Path]) -> list[str]:
+    """Collect one output file from each selected structure where it exists."""
+    return [
+        str(structure_dir / f"{name}.dat")
+        for structure_dir in structure_dirs
+        if (structure_dir / f"{name}.dat").is_file()
+    ]
 
-    print(
-        "[AVERAGE] LCA"
-    )
 
-    files = get_files(
-        "LCA"
-    )
+def average_if_available(
+    name: str,
+    structure_dirs: list[Path],
+    function,
+    output_file: str,
+    *args,
+    **kwargs,
+) -> bool:
+    """Run an averaging function when at least one selected input exists."""
+    files = get_files(name, structure_dirs)
+    if not files:
+        print(f"[SKIP] {name}: no input files found in selected structures.")
+        return False
 
-    if len(files):
-
+    if len(files) != len(structure_dirs):
         print(
-            "[COMPUTE] sites jumps"
+            f"[WARNING] {name}: found {len(files)} file(s) for "
+            f"{len(structure_dirs)} selected structures."
         )
 
-        accumulate_local_structures(
-            files,
-            "avg_LCA.dat"
+    print(f"[AVERAGE] {name} ({len(files)} structure(s))")
+    function(files, output_file, *args, **kwargs)
+    return True
+
+
+def main() -> None:
+    structure_dirs = get_structure_dirs()
+
+    print("\n" + "=" * 60)
+    print("AVERAGING ANALYSIS")
+    print("=" * 60)
+    print(f"Working directory: {Path.cwd()}")
+    print(f"Selected structures: {', '.join(path.name for path in structure_dirs)}")
+
+    # ------------------------------------------------------
+    # Standard matrix outputs
+    # ------------------------------------------------------
+
+    matrix_files = [
+        "msd_Li",
+        "msd_Mn",
+        "msd_O",
+        "rdf_evolution",
+        "coord_Mn",
+        "Mn_coordination_distribution",
+        "distortion",
+        "energy",
+    ]
+
+    for name in matrix_files:
+        if AVERAGING.get(name, False):
+            average_if_available(
+                name, structure_dirs, average_matrix, f"avg_{name}.dat"
+            )
+
+    # ------------------------------------------------------
+    # Diffusion and site statistics
+    # ------------------------------------------------------
+
+    if AVERAGING.get("diffusion", False):
+        average_if_available(
+            "diffusion", structure_dirs, average_diffusion, "avg_diffusion.dat"
         )
 
-# =============================================================================
-# DISPERTION
-# =============================================================================
-
-if AVERAGING.get(
-        "dispertion",
-        False):
-
-    print(
-        "[AVERAGE] Dispertion"
-    )
-
-    files = get_files(
-        "dispertion_distances"
-    )
-
-    if len(files):
-
-        print(
-            "[COMPUTE] dispertion"
+    if AVERAGING.get("site_occupancy", False):
+        average_if_available(
+            "site_assignment",
+            structure_dirs,
+            average_site_occupancy,
+            "avg_site_occupancy.dat",
         )
 
-        average_dispertion(
-            files,
-            "avg_dispertion.dat"
-        )
-        
-    
-# =============================================================================
-# COORD_DISTRIB
-# =============================================================================
-
-if AVERAGING.get(
-        "coord_distrib",
-        False):
-
-    print(
-        "[AVERAGE] Coordination distribution"
-    )
-
-    files = get_files(
-        "Mn_coordination_distribution"
-    )
-
-    if len(files):
-
-        print(
-            "[COMPUTE] dispertion"
+    if AVERAGING.get("residence_time", False):
+        average_if_available(
+            "residence_time",
+            structure_dirs,
+            average_residence_time,
+            "avg_residence_time.dat",
         )
 
-    average_coord_distribution(files, output_file="avg_coord_distrib.dat")
-    
-    
-if AVERAGING.get(
-        "coord_matrix",
-        False):
-
-    print(
-        "[AVERAGE] Coordination distribution along z axe"
-    )
-
-    files = get_files(
-        "coord_Mn_z"
-    )
-
-    if len(files):
-
-        print(
-            "[COMPUTE] Coordinations according to z"
+    if AVERAGING.get("count_sites_change", False):
+        average_if_available(
+            "site_assignment",
+            structure_dirs,
+            count_site_type_changes,
+            "avg_sites_jumps.dat",
         )
 
-    
-    average_matrix_coord(files, output_file="avg_coord_z.dat")
-    
-    
-if AVERAGING.get(
-        "density",
-        False):    
-    
-    print(
-        "[AVERAGE] Mn distribution along z axe"
-    )
+    if AVERAGING.get("matrix_jumps", False):
+        average_if_available(
+            "site_assignment",
+            structure_dirs,
+            site_transition_matrix,
+            "avg_sites_matrix.dat",
+            matrix_atom_type,
+        )
 
-    files = get_files(
-        "density_Mn_evolution"
-    )
+    # ------------------------------------------------------
+    # XRD: discover available series across the selected set
+    # ------------------------------------------------------
+
+    if AVERAGING.get("xrd", False):
+        xrd_names = sorted({
+            path.name
+            for structure_dir in structure_dirs
+            for path in structure_dir.glob("xrd_*.dat")
+        })
+
+        if not xrd_names:
+            print("[SKIP] XRD: no xrd_*.dat files found in selected structures.")
+
+        for filename in xrd_names:
+            files = [
+                str(structure_dir / filename)
+                for structure_dir in structure_dirs
+                if (structure_dir / filename).is_file()
+            ]
+            if len(files) != len(structure_dirs):
+                print(
+                    f"[WARNING] {filename}: found {len(files)} file(s) for "
+                    f"{len(structure_dirs)} selected structures."
+                )
+            if files:
+                print(f"[AVERAGE] XRD: {filename}")
+                average_xrd(files, f"avg_{filename}")
+
+    # ------------------------------------------------------
+    # Local composition analysis
+    # ------------------------------------------------------
+
+    if AVERAGING.get("LCA", False):
+        average_if_available(
+            "LCA",
+            structure_dirs,
+            accumulate_local_structures,
+            "avg_LCA.dat",
+        )
+
+    # ------------------------------------------------------
+    # Dispersion
+    # ------------------------------------------------------
+
+    if AVERAGING.get("dispertion", False):
+        average_if_available(
+            "dispertion_distances",
+            structure_dirs,
+            average_dispertion,
+            "avg_dispertion.dat",
+        )
+
+    # ------------------------------------------------------
+    # Coordination distributions
+    # ------------------------------------------------------
+
+    if AVERAGING.get("coord_distrib", False):
+        average_if_available(
+            "Mn_coordination_distribution",
+            structure_dirs,
+            average_coord_distribution,
+            "avg_coord_distrib.dat",
+        )
+
+    if AVERAGING.get("coord_matrix", False):
+        average_if_available(
+            "coord_Mn_z",
+            structure_dirs,
+            average_matrix_coord,
+            "avg_coord_z.dat",
+        )
+
+    # ------------------------------------------------------
+    # Density profiles
+    # ------------------------------------------------------
+
+    if AVERAGING.get("density", False):
+        for species in ("Mn", "O", "Li"):
+            average_if_available(
+                f"density_{species}_evolution",
+                structure_dirs,
+                average_density,
+                f"avg_density_{species}.dat",
+            )
+
+    print("\n" + "=" * 60)
+    print("AVERAGING COMPLETE")
+    print("=" * 60)
 
 
-    
-    average_density(files, output_file="avg_density_Mn.dat")
-    
-    print(
-        "[AVERAGE] O distribution along z axe"
-    )
-
-    files = get_files(
-        "density_O_evolution"
-    )
-
-
-    
-    average_density(files, output_file="avg_density_O.dat")
-    
-    print(
-        "[AVERAGE] Li distribution along z axe"
-    )
-
-    files = get_files(
-        "density_Li_evolution"
-    )
-
-
-    
-    average_density(files, output_file="avg_density_Li.dat")
-
-# ==========================================================
-# DONE
-# ==========================================================
-
-print("")
-print("==================================================")
-print(" AVERAGING COMPLETE")
-print("==================================================")
-print("")
+if __name__ == "__main__":
+    main()
