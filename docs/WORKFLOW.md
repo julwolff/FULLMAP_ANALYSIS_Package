@@ -1,37 +1,47 @@
 # Workflow and implementation reference
 
-This document describes the behaviour of the current scripts. It is intended to complement the scientific analysis catalogue in [analysis.md](../analysis.md).
+This document describes the behaviour of the current scripts. It complements the scientific analysis catalogue in [analysis.md](../analysis.md).
 
 ## 1. Pipeline
 
-Run `python run_analysis.py` from the repository root. The script reads `config/analysis_config.py` and loops over each entry in `SUB_WORK_DIR`.
+Run `python run_analysis.py` or `python run_analysis_hpc.py`. Both entry points call the same workflow implementation in `run_analysis.py`; they therefore share all settings and behaviour.
 
-For each system, the configured trajectory directory is:
+Repository paths are resolved relative to the location of `run_analysis.py`, not the shell's current working directory. Simulation paths in the configuration are interpreted relative to the repository root.
+
+The workflow loops over each entry in `SUB_WORK_DIR`. For each system, the trajectory directory is:
 
 ```text
 WORK_DIR / system / TRAJ_DIR
 ```
 
-Within that directory, every subdirectory whose name starts with `Structure_` is treated as an independent structure.
+Only directories named exactly `Structure_<number>` are treated as structures, and they are ordered numerically.
 
-### Per-structure stage
+### Validation and per-structure stage
 
-Each structure is processed in a separate worker (up to `MAX_WORKERS` concurrently):
+Before starting calculations, the workflow checks that:
 
-1. `data_to_cif.py` is run from the structure directory to convert the LAMMPS data input into `structure.cif`.
+- the configured system and trajectory directories exist;
+- at least one `Structure_<number>` directory is present;
+- the configured averaging range is valid and all requested structure folders exist;
+- each structure contains the configured topology and trajectory files;
+- the thermodynamic log is present when energy extraction is enabled.
+
+Each structure is then processed independently, with up to `MAX_PARALLEL_STRUCTURES` workers running concurrently:
+
+1. `data_to_cif.py` converts the LAMMPS data input into `structure.cif`.
 2. `create_sites.py structure.cif` generates `sites.dat`.
-3. `src/analysis.py` loads the configured topology, trajectory, and log and executes the analyses enabled in `config/analysis_selection.py`.
+3. `src/analysis.py` loads the configured topology and trajectory and executes the analyses enabled in `config/analysis_selection.py`.
 4. Standard output and errors are written to `Structure_*/logs/analysis.log`.
 
-If any structure fails, the pipeline raises an error and cancels averaging for that system. This avoids silently averaging an incomplete set of structures.
+If any structure fails, the workflow stops and does not start averaging or plotting for that system. The error message identifies the failed structure; details are in its log file.
 
 ### Averaging and plots
 
-After all structures have completed successfully:
+After all individual structure analyses have completed successfully:
 
-1. `src/average_analysis.py` collects files from `Structure_*/` and executes the operations enabled in `config/averaging_selection.py`.
-2. Files named `avg_*.dat` and `avg_*.png` are moved to the configured destination directory (default: `TRAJ/`).
-3. `src/plot.py` is run from that destination directory.
+1. `src/average_analysis.py` selects the structures specified by `AVERAGE_STRUC`, collects their output files, and runs the operations enabled in `config/averaging_selection.py`.
+2. Generated files named `avg_*.dat` and `avg_*.png` are moved to the configured destination directory (default: `TRAJ/` inside the trajectory directory).
+3. `src/plot.py` is run from that destination directory when averaged data files are available.
 
 The workflow is sequential between systems in `SUB_WORK_DIR`; parallelism is applied to structures within one system.
 
@@ -39,18 +49,26 @@ The workflow is sequential between systems in `SUB_WORK_DIR`; parallelism is app
 
 ### `config/analysis_config.py`
 
-Main settings currently include:
+Main workflow settings:
 
 | Setting | Purpose |
 |---|---|
-| `WORK_DIR` | Root directory containing simulation systems |
+| `WORK_DIR` | Root directory containing simulation systems, relative to the repository root |
 | `SUB_WORK_DIR` | System subdirectories to process |
 | `TRAJ_DIR` | Trajectory/results directory inside each system |
 | `DESTINATION_DIR` | Subdirectory receiving averaged results |
 | `TRAJ_FILE_NAME` | LAMMPS trajectory filename |
 | `TOPOLOGY_FILE` | LAMMPS topology/data filename |
 | `LOG_FILE` | Thermodynamic log filename |
-| `REFERENCE_CIF` | Configured reference CIF filename |
+| `MAX_PARALLEL_STRUCTURES` | Maximum number of structures analysed simultaneously |
+| `AVERAGE_STRUC` | Inclusive structure-number range used for averaging, e.g. `(1, 5)`; set to `None` to average all available structures |
+
+For example, `AVERAGE_STRUC = (1, 5)` averages the outputs from `Structure_1`, `Structure_2`, ..., `Structure_5`. It does not restrict individual analyses: all available structures are still preprocessed and analysed. The range must be present in each configured system; missing folders produce an explicit error rather than silently changing the selected set.
+
+Other scientific settings include:
+
+| Setting | Purpose |
+|---|---|
 | `TYPE_LI`, `TYPE_MN`, `TYPE_O` | MDAnalysis selections for the three atom types |
 | `TYPE_TO_ELEMENT` | Mapping from LAMMPS atom types to element symbols |
 | `TIMESTEP` | Time increment used to construct the trajectory time array |
@@ -71,11 +89,13 @@ The volume, collective-diffusion, and diffusion-network switches are placeholder
 
 ### `config/averaging_selection.py`
 
-The `AVERAGING` dictionary independently controls cross-structure aggregation. A result must be generated in each structure and its averaging key must be enabled for an aggregate to be produced. Review this dictionary whenever changing `analysis_selection.py`.
+The `AVERAGING` dictionary independently controls cross-structure aggregation. A result must be generated in a structure and its averaging key must be enabled for an aggregate to be produced. Review this dictionary whenever changing `analysis_selection.py`.
+
+The structure range is applied consistently to all averaging routines, including XRD, LCA, density, coordination, and the standard matrix outputs.
 
 ## 3. Inputs and outputs
 
-Each `Structure_*` directory is expected to contain the configured topology/data file, trajectory, and thermodynamic log. The preprocessing stage writes `structure.cif` and `sites.dat` there. Individual analysis outputs are also written in the structure directory; diagnostic logs are placed in `logs/analysis.log`.
+Each `Structure_<number>` directory is expected to contain the configured topology/data file and trajectory. The thermodynamic log is required when energy extraction is enabled. Preprocessing writes `structure.cif` and `sites.dat` there. Individual analysis outputs are also written in the structure directory; diagnostic logs are placed in `logs/analysis.log`.
 
 Averaged outputs are initially written in the system trajectory directory, then moved into `TRAJ/` (or the configured `DESTINATION_DIR`). Plots are generated in that destination directory.
 
@@ -92,7 +112,7 @@ The per-structure LCA implementation is in `src/analysis/structure/local_composi
 
 The method wraps atoms into the primary periodic box, randomly samples local boxes, counts Li/Mn/O atoms in each box, and converts each local composition into a formula. The random seed is currently `None`, so repeated runs are not guaranteed to sample identical box centres.
 
-The cross-structure aggregation is implemented in `src/averaging/LCA.py` and called by `src/average_analysis.py` when `AVERAGING["LCA"]` is true. It reads the per-structure `LCA.dat` files, reduces each formula to its simplest integer ratio (for example, `Li4Mn2O8` to `Li2Mn1O4`), sums counts for equivalent reduced formulas, and writes `avg_LCA.dat`.
+The cross-structure aggregation is implemented in `src/averaging/LCA.py` and called by `src/average_analysis.py` when `AVERAGING["LCA"]` is true. It reads the per-structure `LCA.dat` files from the configured averaging range, reduces each formula to its simplest integer ratio (for example, `Li4Mn2O8` to `Li2Mn1O4`), sums counts for equivalent reduced formulas, and writes `avg_LCA.dat`.
 
 Note that LCA generation and LCA averaging are controlled separately. Set both `RUN_LCA = True` and `AVERAGING["LCA"] = True` to obtain the aggregate.
 
@@ -104,9 +124,9 @@ There is also a separate file, `src/averaging/untitled0.py`, containing another 
 
 ## 6. Important operational notes
 
-- Launch from the repository root; the scripts derive paths from the current working directory.
-- Check all configured paths and system names before running.
-- Match the worker count to available CPU resources. The current `MAX_WORKERS` is 5 in both entry points.
-- The regular and HPC entry points currently contain nearly identical pipeline logic. Keep them synchronised when changing workflow behaviour.
+- The entry points resolve repository paths relative to their own location; simulation paths in the configuration are relative to the repository root.
+- Check all configured paths, system names, and structure ranges before running.
+- Set `MAX_PARALLEL_STRUCTURES` according to the CPU resources available to the job.
+- The local and HPC entry points share one implementation; workflow changes only need to be made in `run_analysis.py`.
 - The analysis and averaging selection files are independent; verify both before interpreting missing aggregate outputs.
 - The workflow has not been validated here against a fresh simulation dataset. Run a small representative test before relying on scientific results.
