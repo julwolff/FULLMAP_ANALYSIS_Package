@@ -1,594 +1,227 @@
 # Contributing to FULLMAP_ANALYSIS_Package
 
-Thank you for contributing to FULLMAP_ANALYSIS_Package.
+Thank you for contributing to FULLMAP_ANALYSIS_Package. This guide describes the repository layout and the development workflow for adding analyses, changing the pipeline, or improving the documentation.
 
-This document describes the recommended workflow for adding new features, analyses, and improvements.
+## 1. Development workflow
 
----
-
-# Development Workflow
-
-## 1. Create a dedicated branch
-
-Never work directly on `main`.
-
-Before starting any development, create a dedicated branch:
+Work on a dedicated branch and open a pull request when the change is ready.
 
 ```bash
 git checkout main
 git pull
-
-git checkout -b my_new_feature
+git checkout -b feature/short-description
 ```
 
-Examples:
+Use a descriptive branch name, for example:
+
+- `feature/add-bond-analysis`
+- `fix/site-assignment-cutoff`
+- `docs/update-analysis-guide`
+
+Commit focused changes:
 
 ```bash
-git checkout -b add_bond_analysis
+git add <files>
+git commit -m "Describe the change"
+git push -u origin feature/short-description
 ```
 
-```bash
-git checkout -b improve_xrd_module
-```
+Open a pull request against `main`. Explain the motivation, the files changed, how the change was checked, and whether it changes scientific definitions or output formats.
 
-```bash
-git checkout -b bugfix_site_assignment
-```
+Do not commit simulation outputs, temporary files, `__pycache__` directories, or `.pyc` files unless they are intentionally required.
 
-When your work is complete:
+## 2. Repository layout
 
-```bash
-git add .
-git commit -m "Add bond analysis"
-git push origin add_bond_analysis
-```
-
-Then create a Pull Request on GitHub.
-
----
-
-# Project Structure
-
-All source code is located under:
+The current project is organised as follows:
 
 ```text
+config/
+  analysis_config.py       # Paths, atom mappings, numerical parameters, workflow settings
+  analysis_selection.py    # RUN_* switches for per-structure analyses
+  averaging_selection.py   # Switches for cross-structure averaging
+  plot_config.py           # Plot appearance and plot-selection switches
+
 src/
-│
-├── analysis/
-│   ├── dynamics/
-│   ├── structure/
-│   ├── thermodynamics/
-│   └── sites/
-│
-├── averaging/
-│
-├── analysis.py
-│
-└── average_analysis.py
+  analysis.py              # Per-structure analysis driver
+  average_analysis.py      # Cross-structure averaging driver
+  plot.py                  # Plot generation
+  analysis/
+    dynamics/              # MSD, density profiles, dispersion, jumps, residence
+    structure/             # RDF, coordination, distortion, XRD, local composition
+    thermodynamics/        # Thermodynamic/log analysis
+    sites/                 # Site assignment and site-related analysis
+  averaging/               # Aggregation routines
+
+run_analysis.py            # Main workflow entry point
+run_analysis_hpc.py        # HPC entry point; delegates to run_analysis.py
+data_to_cif.py             # LAMMPS data -> CIF preprocessing
+create_sites.py            # Reference-site generation
+analysis.md                # Scientific analysis catalogue
+docs/WORKFLOW.md           # Operational workflow documentation
 ```
 
----
+Configuration lives in the top-level `config/` directory. There is no `src/config/` directory.
 
-# Adding a New Analysis
+## 3. Where changes belong
 
-## Step 1: Create the analysis module
+| Change | Main location |
+|---|---|
+| Input paths, filenames, atom types, timestep, scientific parameters | `config/analysis_config.py` |
+| Enable/disable a per-structure analysis | `config/analysis_selection.py` |
+| Enable/disable an averaging operation | `config/averaging_selection.py` |
+| Plot appearance and plot switches | `config/plot_config.py` |
+| Implement a per-structure analysis | Appropriate subpackage under `src/analysis/` |
+| Connect a per-structure analysis to the pipeline | `src/analysis.py` |
+| Implement an aggregation routine | `src/averaging/` |
+| Connect aggregation to the workflow | `src/average_analysis.py` |
+| Change orchestration, validation, parallelism, or file collection | `run_analysis.py` |
+| Change the scientific explanation of an analysis | `analysis.md` |
+| Change operational instructions | `README.md` or `docs/WORKFLOW.md` |
 
-All scientific analyses must be implemented inside:
+## 4. Adding a per-structure analysis
 
-```text
-src/analysis/
-```
+### Step 1 — Implement the calculation
 
-Choose the appropriate category.
+Place the implementation in the relevant category:
 
-### Dynamics
+- `src/analysis/dynamics/` for trajectory-dependent dynamical properties;
+- `src/analysis/structure/` for structural descriptors;
+- `src/analysis/thermodynamics/` for thermodynamic quantities;
+- `src/analysis/sites/` for crystallographic-site operations.
 
-```text
-src/analysis/dynamics/
-```
+Keep each module focused on one calculation or a closely related group of operations. Follow the naming conventions already used in that subpackage.
 
-Examples:
+### Step 2 — Export the function when required
 
-```text
-msd.py
-jumps.py
-residence.py
-```
-
-### Structure
-
-```text
-src/analysis/structure/
-```
-
-Examples:
-
-```text
-rdf.py
-coordination.py
-distortion.py
-xrd.py
-```
-
-### Thermodynamics
-
-```text
-src/analysis/thermodynamics/
-```
-
-Examples:
-
-```text
-energy.py
-```
-
-### Sites
-
-```text
-src/analysis/sites/
-```
-
-Examples:
-
-```text
-create_sites.py
-assign_sites.py
-occupancy.py
-defects.py
-```
-
----
-
-## Step 2: Export the function
-
-Each package contains an `__init__.py`.
-
-Example:
-
-```python
-# src/analysis/structure/__init__.py
-
-from .rdf import *
-from .coordination import *
-from .distortion import *
-from .xrd import *
-```
-
-When adding:
-
-```text
-bond_lengths.py
-```
-
-update:
-
-```python
-from .bond_lengths import *
-```
-
----
-
-## Step 3: Add a selection flag
-
-Edit:
-
-```text
-src/config/analysis_selection.py
-```
-
-and create a switch:
-
-```python
-RUN_BOND_LENGTHS = True
-```
-
-Example:
-
-```python
-RUN_RDF = True
-RUN_XRD = True
-RUN_BOND_LENGTHS = True
-```
-
-This allows users to activate or deactivate the analysis without modifying the code.
-
----
-
-## Step 4: Add configuration variables
-
-If your analysis requires parameters, add them to:
-
-```text
-src/config/analysis_config.py
-```
-
-Example:
-
-```python
-BOND_CUTOFF = 3.0
-```
-
-or
-
-```python
-VACANCY_RADIUS = 1.5
-```
-
-All user-tunable parameters must be stored here.
-
-Avoid hardcoding analysis parameters inside modules.
-
----
-
-## Step 5: Register the analysis in analysis.py
-
-Edit:
-
-```text
-src/analysis.py
-```
-
-Import the new function:
+The driver imports analysis functions from the category packages. If the driver uses an import such as:
 
 ```python
 from src.analysis.structure import *
 ```
 
-or explicitly:
+make sure the new public function is exposed by `src/analysis/structure/__init__.py`, following the existing exports. Apply the equivalent rule to the other analysis subpackages.
+
+### Step 3 — Add configuration parameters
+
+Put user-adjustable scientific parameters in `config/analysis_config.py`, not as unexplained constants in the driver.
+
+For example:
 
 ```python
-from src.analysis.structure import (
-    compute_bond_lengths
-)
+BOND_CUTOFF = 3.0  # Angstrom
 ```
 
-Then add the execution block:
+Document the physical meaning and units. Keep defaults consistent with the existing conventions and avoid changing established defaults without explaining the scientific reason.
+
+### Step 4 — Add a selection switch
+
+Add a boolean in `config/analysis_selection.py`:
 
 ```python
-if RUN_BOND_LENGTHS:
+RUN_BOND_ANALYSIS = False
+```
 
-    compute_bond_lengths(
+The convention is:
+
+- `True`: run the calculation;
+- `False`: skip it.
+
+Describe the switch in the file's docstring/comments.
+
+### Step 5 — Register it in `src/analysis.py`
+
+Import the function through the appropriate analysis package and add a guarded execution block:
+
+```python
+if RUN_BOND_ANALYSIS:
+    compute_bond_analysis(
         u,
-        cutoff=BOND_CUTOFF
+        cutoff=BOND_CUTOFF,
     )
 ```
 
----
+Use the loaded trajectory and configured parameters where appropriate. Ensure the output is written to the current `Structure_<number>` directory, because the workflow executes the analysis with that directory as its working directory.
 
-# Adding a New Averaging Routine
+## 5. Adding an averaging routine
 
-If the analysis creates a new output format requiring specific averaging rules:
+Per-structure analysis and cross-structure averaging are separate stages. Creating an output file does not automatically make it part of the averaging workflow.
 
-## Step 1
+1. Implement a focused routine in `src/averaging/`.
+2. Import that routine explicitly in `src/average_analysis.py`.
+3. Add a corresponding key to the `AVERAGING` dictionary in `config/averaging_selection.py`.
+4. Register the routine in `src/average_analysis.py`, using the existing helper functions where appropriate.
+5. Confirm that it respects the selected structure directories passed by the averaging driver.
 
-Create a corresponding averaging module inside:
-
-```text
-src/averaging/
-```
-
-Example:
-
-```text
-bond_lengths.py
-```
-
-## Step 2
-
-Export the new averaging function in:
-
-```python
-# src/averaging/__init__.py
-
-from .bond_lengths import *
-```
-
-## Step 3
-
-Add an entry to:
-
-```text
-src/config/averaging_selection.py
-```
-
-Example:
+For example, the configuration key might be:
 
 ```python
 AVERAGING = {
-
-    ...
-
-    "bond_lengths": True
+    "bond_analysis": False,
 }
 ```
 
-## Step 4
+The averaging switch controls aggregation only. The corresponding `RUN_*` switch must also be enabled to generate the per-structure input files.
 
-Register the averaging routine inside:
+The selected structures are controlled by `AVERAGE_STRUC` in `config/analysis_config.py`. The range is inclusive: `(1, 5)` selects `Structure_1` through `Structure_5`; `None` selects all available structure folders.
 
-```text
-src/average_analysis.py
+## 6. Adding or changing plots
+
+Plot settings belong in `config/plot_config.py`. Implement plotting functions in `src/plot.py` or a dedicated plotting module if the plotting code grows.
+
+A plotting function should:
+- read the averaged outputs from the configured results directory;
+- handle missing optional inputs clearly;
+- use configured figure size and resolution;
+- save figures without changing the underlying numerical data.
+
+Register the plot in the plot driver and add a corresponding configuration switch if it is independently selectable.
+
+## 7. Output conventions
+
+Per-structure calculations should write outputs to the current structure directory. Use descriptive, stable filenames and document:
+
+- column names and order;
+- units;
+- whether the first column is a frame, timestep, time, distance, or another coordinate;
+- normalization conventions;
+- any header/comment lines.
+
+Averaging routines should write clearly named `avg_*.dat` files. Preserve existing formats where possible because downstream averaging and plotting code may depend on them.
+
+Do not silently change a scientific definition or output schema. If a format must change, update all dependent routines and document the migration.
+
+## 8. Validation before submitting a pull request
+
+Whenever possible, use a small representative dataset.
+
+1. Check that the new module imports successfully.
+2. Run the relevant per-structure calculation with its switch enabled.
+3. Check that the expected output exists and has the documented columns, units, and dimensions.
+4. Run its averaging routine on more than one structure.
+5. Check the configured averaging range, including a non-default range if relevant.
+6. Confirm that disabling the switch skips the calculation cleanly.
+7. Check that existing analyses and output formats remain unaffected.
+
+For workflow-level changes, test both entry points where possible:
+
+```bash
+python run_analysis.py
+python run_analysis_hpc.py
 ```
 
-Example:
-
-```python
-if AVERAGING.get(
-    "bond_lengths",
-    False):
-
-    average_bond_lengths(...)
-```
-
----
-
-# Output Files
-
-Every analysis should write its results into the current structure directory.
-
-Examples:
-
-```text
-msd_Li.dat
-
-rdf_evolution.dat
-
-energy.dat
-
-site_occupancy.dat
-
-jump_matrix.dat
-```
-
-Output files should:
-
-- be human-readable
-- contain a descriptive header
-- have stable formats between versions
-
-Example:
-
-```text
-# Time(ps) MSD(A²)
-
-0.000 0.000
-0.020 0.001
-...
-```
-
----
-
-# Naming Rules
-
-Use:
-
-```python
-compute_xxx()
-```
-
-for analysis functions.
-
-Examples:
-
-```python
-compute_rdf()
-compute_xrd_series()
-compute_site_occupancy()
-```
-
-Use:
-
-```python
-average_xxx()
-```
-
-for averaging functions.
-
-Examples:
-
-```python
-average_xrd()
-average_jump_matrix()
-```
-
----
-
-# Testing
-
-Whenever possible:
-
-1. Run the analysis on a small test structure.
-2. Check that output files are generated.
-3. Verify that averaging works correctly.
-4. Ensure that no existing analysis is broken.
-
-A dedicated test case should be added whenever a new analysis type is introduced.
-
----
-
-# Coding Guidelines
-
-## Keep modules focused
-
-Each module should perform one specific task.
-
-Good:
-
-```text
-rdf.py
-```
-
-contains RDF-related functions only.
-
-Avoid:
-
-```text
-rdf.py
-```
-
-containing RDF, MSD, XRD and site analyses together.
-
----
-
-## Avoid hardcoded parameters
-
-Bad:
-
-```python
-cutoff = 2.5
-```
-
-inside the analysis script.
-
-Good:
-
-```python
-cutoff = CUTOFF_MNO
-```
-
-defined in:
-
-```text
-src/config/analysis_config.py
-```
-
----
-
-## Use configuration files
-
-All user-editable quantities should be located in:
-
-```text
-src/config/
-```
-
-This includes:
-
-- cutoffs
-- trajectory names
-- XRD settings
-- timestep
-- site assignment radius
-- analysis switches
-
----
-
-## Preserve output compatibility
-
-Whenever possible, maintain the format of existing output files to avoid breaking downstream workflows and averaging routines.
-
----
-
-## Write documentation
-
-All public functions should contain:
-
-```python
-"""
-Short description.
-
-Parameters
-----------
-...
-
-Returns
--------
-...
-"""
-```
-
----
-
-# Typical Workflow for Adding a New Analysis
-
-Suppose a contributor wants to add a bond-length analysis.
-
-1. Create:
-
-```text
-src/analysis/structure/bond_lengths.py
-```
-
-2. Export it:
-
-```python
-from .bond_lengths import *
-```
-
-inside:
-
-```text
-src/analysis/structure/__init__.py
-```
-
-3. Add:
-
-```python
-RUN_BOND_LENGTHS = True
-```
-
-to:
-
-```text
-src/config/analysis_selection.py
-```
-
-4. Add:
-
-```python
-BOND_CUTOFF = 3.0
-```
-
-to:
-
-```text
-src/config/analysis_config.py
-```
-
-5. Register execution in:
-
-```text
-src/analysis.py
-```
-
-6. If averaging is required:
-
-   - create
-
-```text
-src/averaging/bond_lengths.py
-```
-
-   - export it in
-
-```text
-src/averaging/__init__.py
-```
-
-   - add
-
-```python
-"bond_lengths": True
-```
-
-to:
-
-```text
-src/config/averaging_selection.py
-```
-
-   - register it in:
-
-```text
-src/average_analysis.py
-```
-
-7. Test on a small dataset.
-
----
-
-# Thank You
+The HPC entry point delegates to the same implementation, so orchestration changes normally belong in `run_analysis.py`.
+
+If a full simulation dataset is not available, state clearly which checks were performed and which remain outstanding. Do not describe an unexecuted end-to-end workflow as tested.
+
+## 9. Code and scientific documentation
+
+- Prefer explicit, descriptive function and variable names.
+- Keep scientific parameters configurable and document their units.
+- Use docstrings for public functions, including inputs, outputs, units, and important assumptions.
+- Avoid import-time work where practical.
+- Keep analysis, averaging, plotting, and workflow orchestration responsibilities separate.
+- Record assumptions and limitations, especially for site assignment, periodic boundaries, trajectory sampling, and transport fits.
+- Update `analysis.md` when the scientific meaning or status of an analysis changes.
+- Update `docs/WORKFLOW.md` when the operational pipeline or configuration behaviour changes.
 
 Thank you for helping improve FULLMAP_ANALYSIS_Package.
-
-Contributions, bug reports, feature requests, documentation improvements, and new scientific analyses are all welcome.
