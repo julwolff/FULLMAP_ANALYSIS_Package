@@ -4,13 +4,11 @@ This document describes the analyses that can be used to study molecular-dynamic
 
 It is intended as a user-facing catalogue: a researcher should be able to identify what an analysis measures, what scientific question it answers, which data it needs, and which results it produces without reading the source code first.
 
-> **Implementation and filename note**
+> **Implementation status**
 >
-> The exact analysis scripts, command-line options, and output filenames have not yet been audited against the complete software repository. Consequently, filenames shown below are **suggested logical names or common input conventions**, not a guarantee that the current implementation already uses them. The site-assignment format described in the relevant section reflects the data format discussed for this project. Before this document is published as a definitive reference, each entry should be checked against the corresponding script and tested on a representative dataset.
+> This catalogue describes the scientific purpose and typical data requirements of the analyses. It is not a complete guarantee that every item is currently implemented or enabled. The operational entry points, configuration switches, active LCA workflow, and output locations are documented in [docs/WORKFLOW.md](docs/WORKFLOW.md).
 >
-> Analyses are labelled as:
-> - **Core candidate** — directly relevant to the current Li₂MnO₃ workflow and previously discussed for this project.
-> - **Optional extension** — scientifically useful, but should only be described as available in the software after an implementation and validation check.
+> Where an output filename is described as suggested, confirm it against the current writer before using it in an automated workflow. The implementation is under active development and should be validated on representative trajectories before scientific production use.
 
 ---
 
